@@ -33,6 +33,12 @@ helm upgrade --install memonest-api infra/k8s/helm/memonest \
 - 웹 앱 → 계정 → **설치 파일**: 로그인 사용자에게 목록 표시, **받기**를 누르면 5분 유효한 **일회용** 임의 주소(`/dl/<토큰>`)로 내려받음(끝까지 받으면 링크가 닫히고, 받는 중 같은 링크의 다른 요청은 거절, 중간에 끊기면 5분 안에 재시도 가능 — 다시 받으려면 **받기**를 한 번 더). 실제 저장 위치·버전 폴더는 드러나지 않음.
 - 저장: PVC `<릴리스>-downloads`(2Gi, RWX, uninstall 후에도 유지), API는 읽기 전용 마운트.
 - 게시(운영 변경, 승인 후): `./scripts/publish-downloads.sh <package 워크플로 실행 ID>` — GitHub 결과물 받기 → 임시 Pod로 복사 → 목록 파일은 마지막에 교체(받는 중인 사용자 영향 없음) → 최근 2개 버전만 보관.
+  - package 결과물은 **14일** 보관. 지났으면 같은 실행을 다시 돌림(`gh run rerun <ID>`, 처음 실행 후 30일까지) — 커밋이 같아 앱의 `build`도 같음.
+  - macOS 실행기가 부족하면 macOS·iOS 작업이 시작도 못 하고 취소됨("not acquired by Runner") → `gh run rerun <ID> --failed`. iOS는 시뮬레이터 빌드 확인용이라 게시에는 필요 없음.
+- **Android 서명 키**: CI가 디버그 서명 키를 캐시 `android-debug-keystore-v1`에 보관해 빌드마다 같은 키로 서명(기존 앱 위 업데이트 가능).
+  GitHub는 7일 동안 안 읽은 캐시를 지우므로 `keep-signing-key` 워크플로가 매일 읽어 유지합니다. 이 워크플로가 **실패**하면(캐시 없음)
+  다음 Android 빌드는 새 키로 서명됨 → 게시 전에 알리고, Android 사용자는 메모가 모두 올라갔는지(초안 0) 확인 후 앱을 지우고 다시 설치·연결.
+  확인: `gh cache list --key android-debug-keystore-v1` (마지막 사용 시각).
 
 ## DB 백업과 복원
 - **자동 백업**: CronJob `<릴리스>-backup`이 매일 03:00(Asia/Seoul) `pg_dump -Fc`로 백업 PVC `<릴리스>-backup`에 저장하고 14일 보관(최신 1개는 항상 유지). 같은 Job이 **매번 임시 Postgres(노드 로컬 디스크)에 실제로 복원해 테이블·마이그레이션을 검사** — 복원이 안 되는 백업은 Job 실패로 남습니다.
